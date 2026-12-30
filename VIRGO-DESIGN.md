@@ -19,12 +19,51 @@ It follows the direction of Pre-Scheme and Carp, with Rust/LLVM as the host. It 
 | Area | Decision |
 |---|---|
 | Typing | Static. Type system similar to Rust's: algebraic types, traits, generics. |
+| Type inference | Types are required on function definitions. Inference applies inside function bodies only. |
 | Memory | Garbage collected. No lifetimes or borrowing in the language. |
 | `eval` | Not in the language. |
 | Dynamic types | None. |
 | Tail calls | Required and guaranteed. |
 | REPL | Yes, for development, via an interpreter over the typed IR. |
 | Shape | Standalone compiler library. Any proc macro is a thin wrapper around it. |
+
+## Type syntax
+
+Principle (decided): type syntax must read as idiomatic Scheme. Types are plain s-expressions, so macros can handle them as data. No TypeScript-style infix colons.
+
+Function definitions (decided): each parameter is a `(name type)` list, and the last element of the signature list is the return type.
+
+```scheme
+(define (add (x number) (y number) number)
+  (+ x y))
+```
+
+Rules that follow from this:
+
+- Types are required on every function definition. A bare parameter name or a missing return type is a compile error.
+- The return type is identified by position: it is always the last element of the signature. This matters because a return type such as `(maybe b)` has the same shape as a parameter.
+- A function with no parameters has only the return type: `(define (answer number) 42)`.
+- `lambda` and `let` bindings inside a body are inferred.
+
+Function types (decided): a prefix arrow with the return type last, as in `(-> a b)`.
+
+```scheme
+(define (apply-twice (f (-> number number)) (x number) number)
+  (f (f x)))
+```
+
+Naming (decided): lowercase for type names and constructors.
+
+Proposed, not yet discussed:
+
+```scheme
+(define-type (maybe a) (just a) nothing)
+
+(define (map-maybe (f (-> a b)) (m (maybe a)) (maybe b))
+  (match m
+    ((just x) (just (f x)))
+    (nothing  nothing)))
+```
 
 ## Architecture
 
@@ -66,7 +105,11 @@ Lower tail calls in the emitter instead:
 - GC root strategy: shadow stack or conservative scanning.
 - REPL redefinition policy: shadow or reload.
 - Macro system: `syntax-rules` only, or procedural macros as well.
-- Type inference: how much, and whether annotations are required at function boundaries.
+- `define-type` form for algebraic types. Needed by milestone 5.
+- Nullary constructors in `match`: with lowercase names, the pattern `nothing` could be a constructor or a new variable. Options: resolve by scope (a constructor in scope wins, as Rust does), or require parens, `(nothing)`. Needed by milestone 5.
+- Generics: how type variables are introduced (implicit, as in `a` and `b` above, or declared). Needed before the type checker grows past the monomorphic core.
+- Traits and trait bounds. Not needed for milestones 1 to 6.
+- Annotated `lambda`: whether it may use `(name type)` parameters when inference needs help.
 - Rust interop: how Virgo declares and calls Rust functions and types.
 - Proc-macro front door: whether to offer one at all, given it compiles one invocation at a time and makes cross-module checking awkward.
 
