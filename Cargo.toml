@@ -1,0 +1,9 @@
+[package]
+name = "virgo"
+version = "0.1.0"
+edition = "2021"
+description = "Virgo: a statically typed Scheme-like language that compiles to Rust"
+license-file = "LICENSE"
+repository = "https://github.com/afternoon/virgo-scheme"
+
+[dependencies]

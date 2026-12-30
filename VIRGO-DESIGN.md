@@ -113,6 +113,19 @@ Lower tail calls in the emitter instead:
 - Rust interop: how Virgo declares and calls Rust functions and types.
 - Proc-macro front door: whether to offer one at all, given it compiles one invocation at a time and makes cross-module checking awkward.
 
+## Status
+
+Milestone 1 (parser and s-expression data model) is implemented in `src/`: `span`, `sexpr`, `lexer`, `parser`, `error`. Run `cargo test`.
+
+Reader choices made during implementation. These were not discussed, so change them freely:
+
+- Integers are `i64`; floats are `f64`. No rationals, no radix prefixes.
+- `[ ] { }` are reserved and rejected, so they stay free for later syntax.
+- No dotted pairs and no `#( )` vectors.
+- `'`, `` ` ``, `,` and `,@` read as `(quote x)`, `(quasiquote x)`, `(unquote x)` and `(unquote-splicing x)`.
+- Comments: `;` to end of line, nested `#| |#`, and `#;` to drop the next expression.
+- Nesting is limited to 512 levels (`parser::MAX_DEPTH`).
+
 ## Suggested first milestones
 
 These were not agreed in the discussion; they are a proposed order.
