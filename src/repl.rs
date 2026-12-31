@@ -67,8 +67,8 @@ fn evaluate(
     let result = session.eval(src, &mut |outcome| {
         if printed.is_ok() {
             printed = match outcome {
-                Outcome::Defined { name, signature } => writeln!(output, "{name} : {signature}"),
-                Outcome::Value(value) => writeln!(output, "{value}"),
+                Outcome::Defined { name, ty } => writeln!(output, "{name} : {ty}"),
+                Outcome::Value { value, .. } => writeln!(output, "{value}"),
             };
         }
     });
@@ -133,6 +133,21 @@ mod tests {
             "error: 1:8: unexpected ')'\n\
              error: 1:2: unknown variable `nope`\n\
              7\n"
+        );
+    }
+
+    #[test]
+    fn type_errors_are_reported_and_define_nothing() {
+        let out = transcript(
+            "(define (f (x number) number) (not x))\n\
+             (f 1)\n\
+             (+ 1 #t)\n",
+        );
+        assert_eq!(
+            out,
+            "error: 1:36: expected boolean, found number\n\
+             error: 1:2: unknown variable `f`\n\
+             error: 1:6: expected number, found boolean\n"
         );
     }
 

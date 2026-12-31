@@ -17,6 +17,13 @@ fn error(src: &str) -> String {
     }
 }
 
+fn error_in(session: &mut Session, src: &str) -> String {
+    match session.run(src) {
+        Ok(output) => panic!("{src}\nshould have failed but gave {output:?}"),
+        Err(e) => e.render(src),
+    }
+}
+
 #[test]
 fn literals() {
     assert_eq!(run("42 -7 #t #f"), ["42", "-7", "#t", "#f"]);
@@ -141,7 +148,10 @@ fn built_ins_are_values() {
 
 #[test]
 fn functions_print_as_procedures() {
-    assert_eq!(run("(lambda (x) x) +"), ["#<procedure>", "#<procedure>"]);
+    assert_eq!(
+        run("(lambda (x) (+ x 1)) +"),
+        ["#<procedure>", "#<procedure>"]
+    );
     assert_eq!(run("(define (f number) 1) f"), ["#<procedure>"]);
 }
 
@@ -206,8 +216,8 @@ fn arithmetic_errors() {
 fn output_before_an_error_is_kept() {
     let mut seen = Vec::new();
     let result = Session::new().eval("1 2 (quotient 1 0) 3", &mut |outcome| {
-        if let virgo::Outcome::Value(v) = outcome {
-            seen.push(v.to_string());
+        if let virgo::Outcome::Value { value, .. } = outcome {
+            seen.push(value.to_string());
         }
     });
     assert!(result.is_err());
@@ -215,14 +225,78 @@ fn output_before_an_error_is_kept() {
 }
 
 #[test]
-fn a_syntax_error_anywhere_means_nothing_runs() {
+fn a_syntax_or_type_error_anywhere_means_nothing_runs() {
+    for bad in ["(if)", "(+ 1 #t)"] {
+        let mut session = Session::new();
+        let mut count = 0;
+        let src = format!("(define (f number) 1) (f) {bad}");
+        let result = session.eval(&src, &mut |_| count += 1);
+        assert!(result.is_err());
+        assert_eq!(count, 0);
+        // `f` was not defined either.
+        assert_eq!(error_in(&mut session, "(f)"), "1:2: unknown variable `f`");
+    }
+}
+
+#[test]
+fn type_errors_are_caught_before_anything_runs() {
+    // The division by zero is never reached.
+    assert_eq!(
+        error("(quotient 1 0) (if 1 2 3)"),
+        "1:20: `if` condition must be a boolean, found number"
+    );
+    assert_eq!(
+        error("(define (f (x number) boolean) x)"),
+        "1:32: `f` is declared to return boolean, but its body has type number"
+    );
+}
+
+#[test]
+fn outcomes_carry_types() {
+    let mut seen = Vec::new();
+    Session::new()
+        .eval(
+            "(define (inc (x number) number) (+ x 1)) (inc 1) (= 1 2) inc",
+            &mut |outcome| {
+                seen.push(match outcome {
+                    virgo::Outcome::Defined { name, ty } => format!("{name} : {ty}"),
+                    virgo::Outcome::Value { value, ty } => format!("{value} : {ty}"),
+                })
+            },
+        )
+        .unwrap();
+    assert_eq!(
+        seen,
+        [
+            "inc : (-> number number)",
+            "2 : number",
+            "#f : boolean",
+            "#<procedure> : (-> number number)"
+        ]
+    );
+}
+
+#[test]
+fn redefining_a_function_with_another_type_is_rejected() {
     let mut session = Session::new();
-    let mut count = 0;
-    let result = session.eval("(define (f number) 1) (f) (if)", &mut |_| count += 1);
-    assert!(result.is_err());
-    assert_eq!(count, 0);
-    // `f` was not defined either.
-    assert!(session.run("(f)").is_err());
+    session
+        .run("(define (step (x number) number) (+ x 1))")
+        .unwrap();
+    assert_eq!(
+        error_in(&mut session, "(define (step (x boolean) number) 1)"),
+        "1:10: `step` already has type (-> number number); \
+         redefining it with a different type is not supported yet"
+    );
+    assert_eq!(session.run("(step 1)").unwrap(), ["2"]);
+}
+
+#[test]
+fn deeply_nested_expressions_are_handled() {
+    let depth = virgo::syntax::MAX_EXPR_DEPTH;
+    let nested = format!("{}#t{}", "(not ".repeat(depth), ")".repeat(depth));
+    assert_eq!(run(&nested), ["#t"]);
+    let chain = format!("(and {})", "#t ".repeat(depth));
+    assert_eq!(run(&chain), ["#t"]);
 }
 
 #[test]

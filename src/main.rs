@@ -55,7 +55,7 @@ fn run_file(path: &str) -> ExitCode {
     };
     let mut session = Session::new();
     let result = session.eval(&src, &mut |outcome| {
-        if let Outcome::Value(value) = outcome {
+        if let Outcome::Value { value, .. } = outcome {
             println!("{value}");
         }
     });

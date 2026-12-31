@@ -1,5 +1,6 @@
 //! Built-in operations.
 
+use crate::types::Type;
 use crate::value::Value;
 
 /// The message for arithmetic that leaves the 64-bit range.
@@ -58,57 +59,55 @@ impl Prim {
         Prim::ALL.iter().copied().find(|p| p.name() == name)
     }
 
-    /// How many arguments this built-in takes. Built-ins have a fixed number
-    /// of arguments, so `(+ 1 2 3)` is an error.
-    pub fn arity(self) -> usize {
+    /// The type of this built-in. Built-ins take a fixed number of
+    /// arguments, so `(+ 1 2 3)` is a type error.
+    pub fn ty(self) -> Type {
+        use Type::{Boolean, Number};
         match self {
-            Prim::Not => 1,
-            _ => 2,
+            Prim::Add | Prim::Sub | Prim::Mul | Prim::Quotient | Prim::Remainder => {
+                Type::function(vec![Number, Number], Number)
+            }
+            Prim::Eq | Prim::Lt | Prim::Gt | Prim::Le | Prim::Ge => {
+                Type::function(vec![Number, Number], Boolean)
+            }
+            Prim::Not => Type::function(vec![Boolean], Boolean),
         }
     }
 
-    /// Applies the built-in. The error is a message for the user.
-    pub fn apply(self, args: &[Value]) -> Result<Value, String> {
-        if args.len() != self.arity() {
-            return Err(format!(
-                "`{}` expects {} argument(s), found {}",
-                self.name(),
-                self.arity(),
-                args.len()
-            ));
-        }
-        let number = |v: &Value| match v {
-            Value::Int(n) => Ok(*n),
-            other => Err(format!("`{}` expects a number, found {other}", self.name())),
+    /// Applies the built-in to arguments of the types [`Prim::ty`] gives.
+    /// The error is a message for the user.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the arguments do not have those types. The type checker
+    /// rules that out for checked programs.
+    pub fn apply(self, args: &[Value]) -> Result<Value, &'static str> {
+        let value = match (self, args) {
+            (Prim::Not, [Value::Bool(b)]) => Value::Bool(!b),
+            (_, [Value::Int(a), Value::Int(b)]) => {
+                let (a, b) = (*a, *b);
+                match self {
+                    Prim::Add => Value::Int(a.checked_add(b).ok_or(OVERFLOW)?),
+                    Prim::Sub => Value::Int(a.checked_sub(b).ok_or(OVERFLOW)?),
+                    Prim::Mul => Value::Int(a.checked_mul(b).ok_or(OVERFLOW)?),
+                    Prim::Quotient | Prim::Remainder if b == 0 => return Err(DIVISION_BY_ZERO),
+                    // The one quotient that overflows is the most negative
+                    // number divided by -1.
+                    Prim::Quotient => Value::Int(a.checked_div(b).ok_or(OVERFLOW)?),
+                    // The matching remainder is mathematically 0, and
+                    // wrapping gives 0.
+                    Prim::Remainder => Value::Int(a.wrapping_rem(b)),
+                    Prim::Eq => Value::Bool(a == b),
+                    Prim::Lt => Value::Bool(a < b),
+                    Prim::Gt => Value::Bool(a > b),
+                    Prim::Le => Value::Bool(a <= b),
+                    Prim::Ge => Value::Bool(a >= b),
+                    Prim::Not => unreachable!("`not` takes one boolean"),
+                }
+            }
+            _ => unreachable!("`{}` applied to {args:?}", self.name()),
         };
-        let overflow = || OVERFLOW.to_string();
-
-        if self == Prim::Not {
-            return match &args[0] {
-                Value::Bool(b) => Ok(Value::Bool(!b)),
-                other => Err(format!("`not` expects a boolean, found {other}")),
-            };
-        }
-
-        let (a, b) = (number(&args[0])?, number(&args[1])?);
-        Ok(match self {
-            Prim::Add => Value::Int(a.checked_add(b).ok_or_else(overflow)?),
-            Prim::Sub => Value::Int(a.checked_sub(b).ok_or_else(overflow)?),
-            Prim::Mul => Value::Int(a.checked_mul(b).ok_or_else(overflow)?),
-            Prim::Quotient if b == 0 => return Err(DIVISION_BY_ZERO.to_string()),
-            Prim::Remainder if b == 0 => return Err(DIVISION_BY_ZERO.to_string()),
-            // The one quotient that overflows is the most negative number
-            // divided by -1.
-            Prim::Quotient => Value::Int(a.checked_div(b).ok_or_else(overflow)?),
-            // The matching remainder is mathematically 0, and wrapping gives 0.
-            Prim::Remainder => Value::Int(a.wrapping_rem(b)),
-            Prim::Eq => Value::Bool(a == b),
-            Prim::Lt => Value::Bool(a < b),
-            Prim::Gt => Value::Bool(a > b),
-            Prim::Le => Value::Bool(a <= b),
-            Prim::Ge => Value::Bool(a >= b),
-            Prim::Not => unreachable!("handled above"),
-        })
+        Ok(value)
     }
 }
 
@@ -116,7 +115,7 @@ impl Prim {
 mod tests {
     use super::*;
 
-    fn call(p: Prim, a: i64, b: i64) -> Result<String, String> {
+    fn call(p: Prim, a: i64, b: i64) -> Result<String, &'static str> {
         p.apply(&[Value::Int(a), Value::Int(b)])
             .map(|v| v.to_string())
     }
@@ -162,6 +161,13 @@ mod tests {
     fn division_by_zero_is_an_error() {
         assert_eq!(call(Prim::Quotient, 1, 0).unwrap_err(), DIVISION_BY_ZERO);
         assert_eq!(call(Prim::Remainder, 1, 0).unwrap_err(), DIVISION_BY_ZERO);
+    }
+
+    #[test]
+    fn types() {
+        assert_eq!(Prim::Add.ty().to_string(), "(-> number number number)");
+        assert_eq!(Prim::Le.ty().to_string(), "(-> number number boolean)");
+        assert_eq!(Prim::Not.ty().to_string(), "(-> boolean boolean)");
     }
 
     #[test]

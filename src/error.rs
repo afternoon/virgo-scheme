@@ -100,6 +100,13 @@ pub struct SyntaxError {
     pub span: Span,
 }
 
+/// A program that is well-formed but does not type check.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TypeError {
+    pub message: String,
+    pub span: Span,
+}
+
 /// A failure while a program runs. The span is the expression being
 /// evaluated at the time.
 #[derive(Debug, Clone, PartialEq)]
@@ -113,6 +120,7 @@ pub struct RuntimeError {
 pub enum Error {
     Parse(ParseError),
     Syntax(SyntaxError),
+    Type(TypeError),
     Runtime(RuntimeError),
 }
 
@@ -121,6 +129,7 @@ impl Error {
         match self {
             Error::Parse(e) => e.span,
             Error::Syntax(e) => e.span,
+            Error::Type(e) => e.span,
             Error::Runtime(e) => e.span,
         }
     }
@@ -141,6 +150,7 @@ impl fmt::Display for Error {
         match self {
             Error::Parse(e) => e.fmt(f),
             Error::Syntax(e) => f.write_str(&e.message),
+            Error::Type(e) => f.write_str(&e.message),
             Error::Runtime(e) => f.write_str(&e.message),
         }
     }
@@ -157,6 +167,12 @@ impl From<ParseError> for Error {
 impl From<SyntaxError> for Error {
     fn from(e: SyntaxError) -> Self {
         Error::Syntax(e)
+    }
+}
+
+impl From<TypeError> for Error {
+    fn from(e: TypeError) -> Self {
+        Error::Type(e)
     }
 }
 

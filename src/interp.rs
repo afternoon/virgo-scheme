@@ -1,4 +1,5 @@
-//! The interpreter.
+//! The interpreter. It runs typed [`crate::ir`], so it never sees a program
+//! that has not passed the type checker.
 //!
 //! It keeps its own stack of pending work instead of using Rust's call stack.
 //! Two things follow. A call in tail position leaves nothing pending, so it
@@ -9,9 +10,8 @@
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use crate::ast::{ExprKind, ExprRef, FnDef};
 use crate::error::RuntimeError;
-use crate::prim::Prim;
+use crate::ir::{ExprKind, ExprRef, Function, LocalId};
 use crate::value::{Closure, Env, Value};
 
 /// How much pending work the interpreter allows before it reports a stack
@@ -19,7 +19,7 @@ use crate::value::{Closure, Env, Value};
 pub const DEFAULT_MAX_STACK: usize = 200_000;
 
 pub struct Interpreter {
-    globals: HashMap<String, Value>,
+    globals: HashMap<String, Rc<Function>>,
     max_stack: usize,
 }
 
@@ -69,16 +69,17 @@ impl Interpreter {
     /// Adds a top-level function, replacing any earlier one of the same name.
     /// Functions find each other by name when called, so earlier callers see
     /// the replacement.
-    pub fn define(&mut self, def: &FnDef) {
-        let closure = Closure {
-            params: def.params.iter().map(|p| p.name.name.clone()).collect(),
-            body: def.body.clone(),
-            env: Env::new(),
-        };
-        self.globals
-            .insert(def.name.name.clone(), Value::Closure(Rc::new(closure)));
+    pub fn define(&mut self, function: Rc<Function>) {
+        self.globals.insert(function.name.clone(), function);
     }
 
+    /// Evaluates a type-checked expression.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the expression is not well typed or refers to a function
+    /// that was never passed to [`Interpreter::define`]. IR from the type
+    /// checker, with its functions defined first, never does either.
     pub fn eval(&self, expr: &ExprRef) -> Result<Value, RuntimeError> {
         let mut stack: Vec<Frame> = Vec::new();
         let mut state = State::Eval(expr.clone(), Env::new());
@@ -92,10 +93,23 @@ impl Interpreter {
                     match &expr.kind {
                         ExprKind::Int(n) => State::Return(Value::Int(*n)),
                         ExprKind::Bool(b) => State::Return(Value::Bool(*b)),
-                        ExprKind::Var(name) => State::Return(self.lookup(name, &env, &expr)?),
+                        ExprKind::Prim(prim) => State::Return(Value::Prim(*prim)),
+                        ExprKind::Local { id, name } => {
+                            let value = env
+                                .lookup(*id)
+                                .unwrap_or_else(|| panic!("local `{name}` is not bound"));
+                            State::Return(value.clone())
+                        }
+                        ExprKind::Global(name) => {
+                            let function = self
+                                .globals
+                                .get(name)
+                                .unwrap_or_else(|| panic!("function `{name}` is not defined"));
+                            State::Return(Value::Function(function.clone()))
+                        }
                         ExprKind::Lambda { params, body } => {
                             State::Return(Value::Closure(Rc::new(Closure {
-                                params: params.iter().map(|p| p.name.clone()).collect(),
+                                params: params.iter().map(|p| p.id).collect(),
                                 body: body.clone(),
                                 env,
                             })))
@@ -138,18 +152,13 @@ impl Interpreter {
                     None => return Ok(value),
 
                     Some(Frame::If { node, env }) => {
-                        let ExprKind::If { cond, then, els } = &node.kind else {
+                        let ExprKind::If { then, els, .. } = &node.kind else {
                             unreachable!("an If frame always holds an `if`")
                         };
                         match value {
                             Value::Bool(true) => State::Eval(then.clone(), env),
                             Value::Bool(false) => State::Eval(els.clone(), env),
-                            other => {
-                                return fail(
-                                    cond,
-                                    format!("`if` condition must be a boolean, found {other}"),
-                                )
-                            }
+                            other => panic!("`if` condition evaluated to {other}"),
                         }
                     }
 
@@ -162,7 +171,7 @@ impl Interpreter {
                         let ExprKind::Let { bindings, body } = &node.kind else {
                             unreachable!("a Let frame always holds a `let`")
                         };
-                        let inner = inner.bind(&bindings[index].0.name, value);
+                        let inner = inner.bind(bindings[index].0.id, value);
                         match bindings.get(index + 1) {
                             None => State::Eval(body.clone(), inner),
                             Some((_, init)) => {
@@ -208,19 +217,6 @@ impl Interpreter {
             };
         }
     }
-
-    fn lookup(&self, name: &str, env: &Env, at: &ExprRef) -> Result<Value, RuntimeError> {
-        if let Some(value) = env.lookup(name) {
-            return Ok(value.clone());
-        }
-        if let Some(value) = self.globals.get(name) {
-            return Ok(value.clone());
-        }
-        match Prim::from_name(name) {
-            Some(prim) => Ok(Value::Prim(prim)),
-            None => fail(at, format!("unknown variable `{name}`")),
-        }
-    }
 }
 
 fn apply(call: &ExprRef, function: &Value, args: &[Value]) -> Result<State, RuntimeError> {
@@ -229,25 +225,25 @@ fn apply(call: &ExprRef, function: &Value, args: &[Value]) -> Result<State, Runt
             Ok(value) => Ok(State::Return(value)),
             Err(message) => fail(call, message),
         },
-        Value::Closure(closure) => {
-            if closure.params.len() != args.len() {
-                return fail(
-                    call,
-                    format!(
-                        "function expects {} argument(s), found {}",
-                        closure.params.len(),
-                        args.len()
-                    ),
-                );
-            }
-            let mut env = closure.env.clone();
-            for (param, arg) in closure.params.iter().zip(args) {
-                env = env.bind(param, arg.clone());
-            }
-            Ok(State::Eval(closure.body.clone(), env))
+        Value::Function(f) => {
+            let env = enter(&Env::new(), f.params.iter().map(|p| p.id), args);
+            Ok(State::Eval(f.body.clone(), env))
         }
-        other => fail(call, format!("cannot call {other}: it is not a function")),
+        Value::Closure(c) => {
+            let env = enter(&c.env, c.params.iter().copied(), args);
+            Ok(State::Eval(c.body.clone(), env))
+        }
+        other => panic!("cannot call {other}"),
     }
+}
+
+/// The environment for a function body: `env` plus the parameters.
+fn enter(env: &Env, params: impl Iterator<Item = LocalId>, args: &[Value]) -> Env {
+    let mut env = env.clone();
+    for (param, arg) in params.zip(args) {
+        env = env.bind(param, arg.clone());
+    }
+    env
 }
 
 fn fail<T>(at: &ExprRef, message: impl Into<String>) -> Result<T, RuntimeError> {

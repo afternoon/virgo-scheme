@@ -3,20 +3,22 @@
 use std::fmt;
 use std::rc::Rc;
 
-use crate::ast::ExprRef;
+use crate::ir::{ExprRef, Function, LocalId};
 use crate::prim::Prim;
 
 #[derive(Clone)]
 pub enum Value {
     Int(i64),
     Bool(bool),
+    /// A top-level function.
+    Function(Rc<Function>),
+    /// A `lambda` together with the variables it can see.
     Closure(Rc<Closure>),
     Prim(Prim),
 }
 
-/// A function together with the variables it can see.
 pub struct Closure {
-    pub params: Vec<String>,
+    pub params: Vec<LocalId>,
     pub body: ExprRef,
     pub env: Env,
 }
@@ -27,7 +29,7 @@ pub struct Closure {
 pub struct Env(Option<Rc<Binding>>);
 
 struct Binding {
-    name: String,
+    id: LocalId,
     value: Value,
     next: Env,
 }
@@ -38,18 +40,18 @@ impl Env {
     }
 
     /// A new environment with one more variable in front.
-    pub fn bind(&self, name: &str, value: Value) -> Env {
+    pub fn bind(&self, id: LocalId, value: Value) -> Env {
         Env(Some(Rc::new(Binding {
-            name: name.to_string(),
+            id,
             value,
             next: self.clone(),
         })))
     }
 
-    pub fn lookup(&self, name: &str) -> Option<&Value> {
+    pub fn lookup(&self, id: LocalId) -> Option<&Value> {
         let mut env = self;
         while let Some(binding) = &env.0 {
-            if binding.name == name {
+            if binding.id == id {
                 return Some(&binding.value);
             }
             env = &binding.next;
@@ -65,7 +67,7 @@ impl fmt::Display for Value {
             Value::Int(n) => write!(f, "{n}"),
             Value::Bool(true) => f.write_str("#t"),
             Value::Bool(false) => f.write_str("#f"),
-            Value::Closure(_) | Value::Prim(_) => f.write_str("#<procedure>"),
+            Value::Function(_) | Value::Closure(_) | Value::Prim(_) => f.write_str("#<procedure>"),
         }
     }
 }

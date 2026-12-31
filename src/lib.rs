@@ -1,7 +1,8 @@
 //! Virgo: a statically typed Scheme-like language that compiles to Rust.
 //!
-//! This crate is the compiler library. So far it holds the parser, syntax
-//! analysis for a small core language, and an interpreter for that core.
+//! This crate is the compiler library. So far it holds the front end
+//! (parser, syntax analysis and type checker) for a small core language, and
+//! an interpreter that runs the typed result.
 //!
 //! ```
 //! let mut session = virgo::Session::new();
@@ -33,8 +34,10 @@
 //! ```
 
 pub mod ast;
+pub mod check;
 pub mod error;
 pub mod interp;
+pub mod ir;
 pub mod lexer;
 pub mod parser;
 pub mod prim;
@@ -43,9 +46,10 @@ pub mod session;
 pub mod sexpr;
 pub mod span;
 pub mod syntax;
+pub mod types;
 pub mod value;
 
-pub use error::{Error, ParseError, ParseErrorKind, RuntimeError, SyntaxError};
+pub use error::{Error, ParseError, ParseErrorKind, RuntimeError, SyntaxError, TypeError};
 pub use parser::{parse, parse_one};
 pub use session::{Outcome, Session};
 pub use sexpr::{Sexpr, SexprKind};
