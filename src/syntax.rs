@@ -4,7 +4,9 @@
 //! `and` and `or` are rewritten into `if` here, so later stages never see
 //! them.
 
-use crate::ast::{Expr, ExprKind, ExprRef, FnDef, Ident, Item, Param, TypeExpr, TypeExprKind};
+use crate::ast::{
+    Expr, ExprKind, ExprRef, FnDef, Ident, IfForm, Item, Param, TypeExpr, TypeExprKind,
+};
 use crate::error::SyntaxError;
 use crate::sexpr::{Sexpr, SexprKind};
 use crate::span::Span;
@@ -266,6 +268,7 @@ fn if_form(form: &Sexpr, args: &[Sexpr], depth: usize) -> Result<ExprRef> {
             cond: expr(cond, depth + 1)?,
             then: expr(then, depth + 1)?,
             els: expr(els, depth + 1)?,
+            form: IfForm::If,
         },
         form.span,
     ))
@@ -331,34 +334,48 @@ fn lambda_form(form: &Sexpr, args: &[Sexpr], depth: usize) -> Result<ExprRef> {
     ))
 }
 
-/// Rewrites `(and a b c)` to `(if a (if b (if c #t #f) #f) #f)` and
-/// `(or a b c)` to `(if a #t (if b #t (if c #t #f)))`.
+/// Rewrites `(and a b c)` to `(if a (if b c #f) #f)` and `(or a b c)` to
+/// `(if a #t (if b #t c))`.
 ///
-/// Every operand ends up as an `if` condition, so every operand must be a
-/// boolean. With no operands, `and` is `#t` and `or` is `#f`.
+/// The last operand stays in tail position, as Scheme requires. With no
+/// operands, `and` is `#t` and `or` is `#f`. A single operand is wrapped in
+/// an `if` whose condition is a constant, so that the type checker still
+/// sees it as an operand and insists it is a boolean.
 fn and_or(form: &Sexpr, operands: &[Sexpr], depth: usize, is_and: bool) -> Result<ExprRef> {
     let constant = |value| Expr::new(ExprKind::Bool(value), form.span);
+    let kind = if is_and { IfForm::And } else { IfForm::Or };
+    let join = |cond: ExprRef, rest: ExprRef| {
+        let (then, els) = if is_and {
+            (rest, constant(false))
+        } else {
+            (constant(true), rest)
+        };
+        let form_kind = ExprKind::If {
+            cond,
+            then,
+            els,
+            form: kind,
+        };
+        Expr::new(form_kind, form.span)
+    };
 
-    // Operand i sits i levels down in the rewritten tree.
-    let conds = operands
+    // Operand i sits about i levels down in the rewritten tree.
+    let mut operands = operands
         .iter()
         .enumerate()
         .map(|(i, operand)| expr(operand, depth + 1 + i))
         .collect::<Result<Vec<_>>>()?;
 
-    // Build from the last operand backwards. `rest` is what the operands
-    // after the current one amount to; after the last one, that is `and`'s
-    // success or `or`'s failure.
-    let mut rest: Option<ExprRef> = None;
-    for cond in conds.into_iter().rev() {
-        let (then, els) = if is_and {
-            (rest.unwrap_or_else(|| constant(true)), constant(false))
-        } else {
-            (constant(true), rest.unwrap_or_else(|| constant(false)))
-        };
-        rest = Some(Expr::new(ExprKind::If { cond, then, els }, form.span));
+    let Some(last) = operands.pop() else {
+        return Ok(constant(is_and));
+    };
+    if operands.is_empty() {
+        return Ok(join(constant(is_and), last));
     }
-    Ok(rest.unwrap_or_else(|| constant(is_and)))
+    Ok(operands
+        .into_iter()
+        .rev()
+        .fold(last, |rest, cond| join(cond, rest)))
 }
 
 #[cfg(test)]
@@ -399,7 +416,9 @@ mod tests {
             ExprKind::Bool(true) => "#t".into(),
             ExprKind::Bool(false) => "#f".into(),
             ExprKind::Var(name) => name.clone(),
-            ExprKind::If { cond, then, els } => {
+            ExprKind::If {
+                cond, then, els, ..
+            } => {
                 format!("(if {} {} {})", show(cond), show(then), show(els))
             }
             ExprKind::Let { bindings, body } => {
@@ -481,23 +500,28 @@ mod tests {
     #[test]
     fn and_becomes_nested_if() {
         assert_eq!(show(&one_expr("(and)")), "#t");
-        assert_eq!(show(&one_expr("(and a)")), "(if a #t #f)");
-        assert_eq!(show(&one_expr("(and a b)")), "(if a (if b #t #f) #f)");
-        assert_eq!(
-            show(&one_expr("(and a b c)")),
-            "(if a (if b (if c #t #f) #f) #f)"
-        );
+        assert_eq!(show(&one_expr("(and a)")), "(if #t a #f)");
+        assert_eq!(show(&one_expr("(and a b)")), "(if a b #f)");
+        assert_eq!(show(&one_expr("(and a b c)")), "(if a (if b c #f) #f)");
     }
 
     #[test]
     fn or_becomes_nested_if() {
         assert_eq!(show(&one_expr("(or)")), "#f");
-        assert_eq!(show(&one_expr("(or a)")), "(if a #t #f)");
-        assert_eq!(show(&one_expr("(or a b)")), "(if a #t (if b #t #f))");
-        assert_eq!(
-            show(&one_expr("(or a b c)")),
-            "(if a #t (if b #t (if c #t #f)))"
-        );
+        assert_eq!(show(&one_expr("(or a)")), "(if #f #t a)");
+        assert_eq!(show(&one_expr("(or a b)")), "(if a #t b)");
+        assert_eq!(show(&one_expr("(or a b c)")), "(if a #t (if b #t c))");
+    }
+
+    #[test]
+    fn rewritten_forms_remember_where_they_came_from() {
+        let form_of = |src: &str| match &one_expr(src).kind {
+            ExprKind::If { form, .. } => *form,
+            other => panic!("expected an if, got {other:?}"),
+        };
+        assert_eq!(form_of("(if a b c)"), IfForm::If);
+        assert_eq!(form_of("(and a b)"), IfForm::And);
+        assert_eq!(form_of("(or a)"), IfForm::Or);
     }
 
     #[test]

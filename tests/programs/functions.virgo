@@ -1,0 +1,41 @@
+;; Top-level functions: recursion, mutual recursion, use before definition.
+
+(even? 10)                            ;=> #t
+
+(define (add (x number) (y number) number) (+ x y))
+(define (answer number) 42)
+(add 2 3)                             ;=> 5
+(answer)                              ;=> 42
+(add (answer) (add 1 1))              ;=> 44
+
+(define (fact (n number) number)
+  (if (= n 0) 1 (* n (fact (- n 1)))))
+(fact 0)                              ;=> 1
+(fact 10)                             ;=> 3628800
+(fact 20)                             ;=> 2432902008176640000
+
+(define (fib (n number) number)
+  (if (< n 2) n (+ (fib (- n 1)) (fib (- n 2)))))
+(fib 20)                              ;=> 6765
+
+(define (even? (n number) boolean) (if (= n 0) #t (odd? (- n 1))))
+(define (odd? (n number) boolean) (if (= n 0) #f (even? (- n 1))))
+(odd? 7)                              ;=> #t
+(even? 7)                             ;=> #f
+
+(define (gcd (a number) (b number) number)
+  (if (= b 0) a (gcd b (remainder a b))))
+(gcd 48 18)                           ;=> 6
+(gcd 17 5)                            ;=> 1
+
+;; Recursion that is not a tail call.
+(define (sum-to (n number) number)
+  (if (= n 0) 0 (+ n (sum-to (- n 1)))))
+(sum-to 1000)                         ;=> 500500
+
+;; Parameters keep their order.
+(define (sub3 (a number) (b number) (c number) number) (- (- a b) c))
+(sub3 10 3 2)                         ;=> 5
+
+(define (both (p boolean) (q boolean) boolean) (and p q))
+(both #t (< 1 2))                     ;=> #t

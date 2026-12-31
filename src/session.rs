@@ -2,6 +2,7 @@
 //! out. The REPL and the `run` command are both thin layers over this.
 
 use crate::check::Checker;
+use crate::emit::emit_program;
 use crate::error::Error;
 use crate::interp::Interpreter;
 use crate::ir::Item;
@@ -24,6 +25,11 @@ pub fn compile(src: &str) -> Result<Vec<Item>, Error> {
     let forms = parse(src)?;
     let items = analyze(&forms)?;
     Ok(Checker::new().check(&items)?)
+}
+
+/// Compiles a whole program to Rust source text.
+pub fn emit_rust(src: &str) -> Result<String, Error> {
+    Ok(emit_program(&compile(src)?))
 }
 
 #[derive(Default)]

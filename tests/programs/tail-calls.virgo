@@ -1,0 +1,58 @@
+;; A function that calls itself in tail position runs in constant space.
+;; Each of the big loops here would overflow the stack if it did not.
+
+(define (count (n number) (acc number) number)
+  (if (= n 0) acc (count (- n 1) (+ acc 1))))
+(count 1000000 0)                     ;=> 1000000
+
+;; The tail call is reached through `let` and nested `if`.
+(define (collatz (n number) (steps number) number)
+  (if (= n 1)
+      steps
+      (let ((next (if (= 0 (remainder n 2))
+                      (quotient n 2)
+                      (+ (* 3 n) 1))))
+        (collatz next (+ steps 1)))))
+(collatz 27 0)                        ;=> 111
+
+;; New arguments are all computed before any parameter changes.
+(define (fib-iter (a number) (b number) (n number) number)
+  (if (= n 0) a (fib-iter b (+ a b) (- n 1))))
+(fib-iter 0 1 50)                     ;=> 12586269025
+
+(define (swap-down (a number) (b number) (n number) number)
+  (if (= n 0) (- a b) (swap-down b a (- n 1))))
+(swap-down 10 3 1000001)              ;=> -7
+
+;; A `let` variable with the same name as a parameter does not confuse it.
+(define (shadow (n number) (acc number) number)
+  (if (= n 0)
+      acc
+      (let ((n (- n 1)))
+        (let ((acc (+ acc n)))
+          (shadow n acc)))))
+(shadow 1000000 0)                    ;=> 499999500000
+
+;; A function parameter carried round the loop.
+(define (repeat (f (-> number number)) (n number) (x number) number)
+  (if (= n 0) x (repeat f (- n 1) (f x))))
+(repeat (lambda (x) (+ x 2)) 1000000 0)   ;=> 2000000
+
+;; A closure made inside the loop keeps the value from its own turn.
+(define (last-getter (n number) (get (-> number)) (-> number))
+  (if (= n 0) get (last-getter (- n 1) (lambda () n))))
+((last-getter 5 (lambda () -1)))      ;=> 1
+
+;; A function with no parameters can loop too. This one stops at once.
+(define (settle boolean) (if #t #t (settle)))
+(settle)                              ;=> #t
+
+;; `and` and `or` keep their last operand in tail position.
+(define (all-below? (n number) (limit number) boolean)
+  (or (= n 0) (and (< n limit) (all-below? (- n 1) limit))))
+(all-below? 1000000 2000000)          ;=> #t
+
+;; Mutual recursion, kept shallow: only self calls are loops so far.
+(define (ping (n number) number) (if (= n 0) 0 (pong (- n 1))))
+(define (pong (n number) number) (if (= n 0) 1 (ping (- n 1))))
+(ping 1001)                           ;=> 1

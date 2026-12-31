@@ -9,6 +9,7 @@ const USAGE: &str = "\
 Usage:
   virgo             start the REPL
   virgo run FILE    run a program, printing the value of each top-level expression
+  virgo emit FILE   print the program as Rust source
   virgo help        show this message
 ";
 
@@ -18,6 +19,7 @@ fn main() -> ExitCode {
     match args.as_slice() {
         [] => start_repl(),
         ["run", path] => run_file(path),
+        ["emit", path] => emit_file(path),
         ["help" | "--help" | "-h"] => {
             print!("{USAGE}");
             ExitCode::SUCCESS
@@ -45,13 +47,34 @@ fn start_repl() -> ExitCode {
     }
 }
 
-fn run_file(path: &str) -> ExitCode {
-    let src = match std::fs::read_to_string(path) {
+fn read(path: &str) -> Result<String, ExitCode> {
+    std::fs::read_to_string(path).map_err(|e| {
+        eprintln!("error: cannot read {path}: {e}");
+        ExitCode::FAILURE
+    })
+}
+
+fn emit_file(path: &str) -> ExitCode {
+    let src = match read(path) {
         Ok(src) => src,
-        Err(e) => {
-            eprintln!("error: cannot read {path}: {e}");
-            return ExitCode::FAILURE;
+        Err(code) => return code,
+    };
+    match virgo::emit_rust(&src) {
+        Ok(rust) => {
+            print!("{rust}");
+            ExitCode::SUCCESS
         }
+        Err(e) => {
+            eprintln!("{path}:{}", e.render(&src));
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn run_file(path: &str) -> ExitCode {
+    let src = match read(path) {
+        Ok(src) => src,
+        Err(code) => return code,
     };
     let mut session = Session::new();
     let result = session.eval(&src, &mut |outcome| {

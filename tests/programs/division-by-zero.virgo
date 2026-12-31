@@ -1,0 +1,7 @@
+;; Dividing by zero stops the program.
+
+(quotient 7 1)                        ;=> 7
+(define (safe-div (a number) (b number) number)
+  (if (= b 0) 0 (quotient a b)))
+(safe-div 1 0)                        ;=> 0
+(remainder 5 (- 3 3))                 ;!> division by zero

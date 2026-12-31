@@ -93,6 +93,9 @@ pub enum ExprKind {
         cond: ExprRef,
         then: ExprRef,
         els: ExprRef,
+        /// What the programmer wrote. `and` and `or` are rewritten to `if`,
+        /// and this lets errors still talk about `and` and `or`.
+        form: IfForm,
     },
     /// Scheme's `let`: every initialiser is evaluated in the outer scope.
     Let {
@@ -107,6 +110,23 @@ pub enum ExprKind {
         callee: ExprRef,
         args: Vec<ExprRef>,
     },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum IfForm {
+    If,
+    And,
+    Or,
+}
+
+impl IfForm {
+    pub fn keyword(self) -> &'static str {
+        match self {
+            IfForm::If => "if",
+            IfForm::And => "and",
+            IfForm::Or => "or",
+        }
+    }
 }
 
 impl Expr {

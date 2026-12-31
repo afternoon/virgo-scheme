@@ -276,31 +276,38 @@ impl<'a> Infer<'a> {
             ast::ExprKind::Bool(b) => (ExprKind::Bool(*b), Type::Boolean),
             ast::ExprKind::Var(name) => self.variable(name, e.span)?,
 
-            ast::ExprKind::If { cond, then, els } => {
+            ast::ExprKind::If {
+                cond,
+                then,
+                els,
+                form,
+            } => {
                 let cond_ir = self.expr(cond)?;
-                if !self.unify(&Type::Boolean, &cond_ir.ty) {
-                    return err(
-                        cond.span,
-                        format!(
-                            "`if` condition must be a boolean, found {}",
-                            self.show(&cond_ir.ty)
-                        ),
-                    );
-                }
-                let then_ir = self.expr(then)?;
+                let then_ir = self.expr_after(cond, &cond_ir, *form, then)?;
                 let els_ir = self.expr(els)?;
-                if !self.unify(&then_ir.ty, &els_ir.ty) {
-                    return err(
-                        els.span,
-                        format!(
-                            "`if` branches must have the same type: \
-                             the first is {}, the second is {}",
-                            self.show(&then_ir.ty),
-                            self.show(&els_ir.ty)
-                        ),
-                    );
-                }
-                let ty = then_ir.ty.clone();
+                let ty = match form {
+                    ast::IfForm::If => {
+                        if !self.unify(&then_ir.ty, &els_ir.ty) {
+                            return err(
+                                els.span,
+                                format!(
+                                    "`if` branches must have the same type: \
+                                     the first is {}, the second is {}",
+                                    self.show(&then_ir.ty),
+                                    self.show(&els_ir.ty)
+                                ),
+                            );
+                        }
+                        then_ir.ty.clone()
+                    }
+                    // Both branches of a rewritten `and` or `or` are either
+                    // an operand or a constant, and operands are booleans.
+                    ast::IfForm::And | ast::IfForm::Or => {
+                        self.operand(*form, then, &then_ir)?;
+                        self.operand(*form, els, &els_ir)?;
+                        Type::Boolean
+                    }
+                };
                 (
                     ExprKind::If {
                         cond: cond_ir,
@@ -356,6 +363,47 @@ impl<'a> Infer<'a> {
             ast::ExprKind::Call { callee, args } => self.call(e, callee, args)?,
         };
         Ok(Expr::new(kind, ty, e.span))
+    }
+
+    /// Checks the condition of an `if`, `and` or `or`, then the first branch.
+    /// The condition is checked first so that its error comes first.
+    fn expr_after(
+        &mut self,
+        cond: &ast::Expr,
+        cond_ir: &Expr,
+        form: ast::IfForm,
+        then: &ast::Expr,
+    ) -> Result<ExprRef> {
+        match form {
+            ast::IfForm::If => {
+                if !self.unify(&Type::Boolean, &cond_ir.ty) {
+                    return err(
+                        cond.span,
+                        format!(
+                            "`if` condition must be a boolean, found {}",
+                            self.show(&cond_ir.ty)
+                        ),
+                    );
+                }
+            }
+            ast::IfForm::And | ast::IfForm::Or => self.operand(form, cond, cond_ir)?,
+        }
+        self.expr(then)
+    }
+
+    /// Requires an operand of `and` or `or` to be a boolean.
+    fn operand(&mut self, form: ast::IfForm, operand: &ast::Expr, ir: &Expr) -> Result<()> {
+        if self.unify(&Type::Boolean, &ir.ty) {
+            return Ok(());
+        }
+        err(
+            operand.span,
+            format!(
+                "`{}` operands must be booleans, found {}",
+                form.keyword(),
+                self.show(&ir.ty)
+            ),
+        )
     }
 
     /// Finds what a name refers to: the innermost local, then a top-level
@@ -586,13 +634,23 @@ mod tests {
     fn and_or_need_booleans() {
         assert_eq!(type_of("(and #t (= 1 1))"), "boolean");
         assert_eq!(type_of("(or)"), "boolean");
+        assert_eq!(type_of("(and (= 1 1))"), "boolean");
         assert_eq!(
-            error("(and #t 2)"),
-            "`if` condition must be a boolean, found number at `2`"
+            type_of("(lambda (p q) (or p (and q p)))"),
+            "(-> boolean boolean boolean)"
         );
+        let message = "`and` operands must be booleans, found number";
+        assert_eq!(error("(and 1 #t)"), format!("{message} at `1`"));
+        assert_eq!(error("(and #t 2)"), format!("{message} at `2`"));
+        assert_eq!(error("(and #t #f 3)"), format!("{message} at `3`"));
+        assert_eq!(error("(and 4)"), format!("{message} at `4`"));
         assert_eq!(
             error("(or 1)"),
-            "`if` condition must be a boolean, found number at `1`"
+            "`or` operands must be booleans, found number at `1`"
+        );
+        assert_eq!(
+            error("(or #f +)"),
+            "`or` operands must be booleans, found (-> number number number) at `+`"
         );
     }
 

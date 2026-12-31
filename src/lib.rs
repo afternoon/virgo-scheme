@@ -1,8 +1,8 @@
 //! Virgo: a statically typed Scheme-like language that compiles to Rust.
 //!
-//! This crate is the compiler library. So far it holds the front end
-//! (parser, syntax analysis and type checker) for a small core language, and
-//! an interpreter that runs the typed result.
+//! This crate is the compiler library. It has a front end (parser, syntax
+//! analysis and type checker) for a small core language, and two back ends
+//! that consume the typed result: an interpreter and a Rust emitter.
 //!
 //! ```
 //! let mut session = virgo::Session::new();
@@ -11,6 +11,13 @@
 //!           (add 2 3)")
 //!     .unwrap();
 //! assert_eq!(output, ["5"]);
+//! ```
+//!
+//! The same program as Rust source:
+//!
+//! ```
+//! let rust = virgo::emit_rust("(define (add (x number) (y number) number) (+ x y))").unwrap();
+//! assert!(rust.contains("fn v_add(x_0: i64, y_1: i64) -> i64"));
 //! ```
 //!
 //! The parser can also be used on its own:
@@ -35,6 +42,7 @@
 
 pub mod ast;
 pub mod check;
+pub mod emit;
 pub mod error;
 pub mod interp;
 pub mod ir;
@@ -51,7 +59,8 @@ pub mod value;
 
 pub use error::{Error, ParseError, ParseErrorKind, RuntimeError, SyntaxError, TypeError};
 pub use parser::{parse, parse_one};
-pub use session::{Outcome, Session};
+pub use session::{compile, emit_rust, Outcome, Session};
 pub use sexpr::{Sexpr, SexprKind};
 pub use span::{LineCol, Span};
+pub use types::Type;
 pub use value::Value;

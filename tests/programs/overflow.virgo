@@ -1,0 +1,8 @@
+;; Arithmetic outside the 64-bit range stops the program.
+;; Output from before the error is kept.
+
+(+ 1 1)                               ;=> 2
+(define (double (n number) number) (* n 2))
+(double 4611686018427387903)          ;=> 9223372036854775806
+(double 4611686018427387904)          ;!> integer overflow
+(+ 2 2)
