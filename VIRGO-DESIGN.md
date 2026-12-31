@@ -19,6 +19,8 @@ It follows the direction of Pre-Scheme and Carp, with Rust/LLVM as the host. It 
 | Area | Decision |
 |---|---|
 | Typing | Static. Type system similar to Rust's: algebraic types, traits, generics. |
+| Enums | Rust-style: closed sum types whose variants can carry data. |
+| Pattern matching | `match` is exhaustive. A missing case is a compile error. |
 | Type inference | Types are required on function definitions. Inference applies inside function bodies only. |
 | Memory | Garbage collected. No lifetimes or borrowing in the language. |
 | `eval` | Not in the language. |
@@ -65,6 +67,25 @@ Proposed, not yet discussed:
     (nothing  nothing)))
 ```
 
+## Enums and pattern matching
+
+Decided:
+
+- Virgo has Rust-style enums: a type is a closed set of variants, and each variant can carry data. All variants are declared in one place.
+- `match` is exhaustive. If any variant is left unhandled, compilation fails and the error names the missing cases.
+
+Proposed details, not yet discussed:
+
+- No null. Absence and failure are ordinary enums, `maybe` and `result`.
+- Enums can be generic, as in `(maybe a)`.
+- `_` is the wildcard pattern and counts as covering every remaining case.
+- Patterns nest, and exhaustiveness is checked through the nesting: `(just (just x))` alone does not cover `(maybe (maybe a))`.
+- A match on integers, floats, strings or characters needs a `_` or variable arm, since their values cannot all be listed.
+- An arm that can never be reached is a compile error. This also catches a misspelt constructor that has silently become a catch-all variable.
+- The emitter lowers Virgo enums to Rust `enum`s and `match` to Rust `match`, so rustc checks the result a second time.
+
+The declaration and pattern syntax is still open; see the `define-type` example above and the open questions.
+
 ## Architecture
 
 ```
@@ -105,7 +126,7 @@ Lower tail calls in the emitter instead:
 - GC root strategy: shadow stack or conservative scanning.
 - REPL redefinition policy: shadow or reload.
 - Macro system: `syntax-rules` only, or procedural macros as well.
-- `define-type` form for algebraic types. Needed by milestone 5.
+- Enum declaration syntax: the `define-type` form above, or another. Also whether variants can have named fields, as Rust's struct-like variants do. Needed by milestone 5.
 - Nullary constructors in `match`: with lowercase names, the pattern `nothing` could be a constructor or a new variable. Options: resolve by scope (a constructor in scope wins, as Rust does), or require parens, `(nothing)`. Needed by milestone 5.
 - Generics: how type variables are introduced (implicit, as in `a` and `b` above, or declared). Needed before the type checker grows past the monomorphic core.
 - Traits and trait bounds. Not needed for milestones 1 to 6.
@@ -134,6 +155,6 @@ These were not agreed in the discussion; they are a proposed order.
 2. Interpreter for a tiny untyped core (`define`, `lambda`, `if`, `let`, integers) to get a REPL working early.
 3. Type checker for that core; interpreter then runs typed IR.
 4. Rust emitter for the same core, including self-tail-call lowering. Shared test suite across both back ends.
-5. Algebraic data types and pattern matching.
+5. Enums and `match`, including the exhaustiveness check.
 6. GC and heap-allocated values (closures, lists).
 7. Macro expander.
