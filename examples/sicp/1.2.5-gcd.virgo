@@ -1,0 +1,11 @@
+;; SICP 1.2.5: Euclid's algorithm.
+
+(define (gcd (a number) (b number) number)
+  (if (= b 0)
+      a
+      (gcd b (remainder a b))))
+
+(gcd 206 40)                          ;=> 2
+(gcd 1071 462)                        ;=> 21
+(gcd 17 5)                            ;=> 1
+(gcd 0 9)                             ;=> 9

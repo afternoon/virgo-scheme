@@ -1,0 +1,15 @@
+;; SICP 1.1.4: building bigger procedures out of smaller ones.
+
+(define (square (x number) number) (* x x))
+
+(define (sum-of-squares (x number) (y number) number)
+  (+ (square x) (square y)))
+
+(define (f (a number) number)
+  (sum-of-squares (+ a 1) (* a 2)))
+
+(square 21)                           ;=> 441
+(square (+ 2 5))                      ;=> 49
+(square (square 3))                   ;=> 81
+(sum-of-squares 3 4)                  ;=> 25
+(f 5)                                 ;=> 136

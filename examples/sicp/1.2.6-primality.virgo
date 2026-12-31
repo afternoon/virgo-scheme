@@ -1,0 +1,63 @@
+;; SICP 1.2.6: testing for primality.
+
+(define (square (x number) number) (* x x))
+(define (even? (n number) boolean) (= (remainder n 2) 0))
+(define (divides? (a number) (b number) boolean) (= (remainder b a) 0))
+
+;; Trial division up to the square root.
+(define (find-divisor (n number) (test-divisor number) number)
+  (if (> (square test-divisor) n)
+      n
+      (if (divides? test-divisor n)
+          test-divisor
+          (find-divisor n (+ test-divisor 1)))))
+
+(define (smallest-divisor (n number) number) (find-divisor n 2))
+
+(define (prime? (n number) boolean) (= n (smallest-divisor n)))
+
+;; Exercise 1.21.
+(smallest-divisor 199)                ;=> 199
+(smallest-divisor 1999)               ;=> 1999
+(smallest-divisor 19999)              ;=> 7
+
+(prime? 2)                            ;=> #t
+(prime? 97)                           ;=> #t
+(prime? 91)                           ;=> #f
+
+(define (count-primes (from number) (to number) (count number) number)
+  (if (> from to)
+      count
+      (count-primes (+ from 1) to (if (prime? from) (+ count 1) count))))
+
+(count-primes 2 100 0)                ;=> 25
+
+;; base^exp modulo m, without ever holding a number much larger than m.
+(define (expmod (base number) (exp number) (m number) number)
+  (if (= exp 0)
+      1
+      (if (even? exp)
+          (remainder (square (expmod base (quotient exp 2) m)) m)
+          (remainder (* base (expmod base (- exp 1) m)) m))))
+
+(expmod 2 10 1000)                    ;=> 24
+(expmod 3 200 13)                     ;=> 9
+
+;; The Fermat test. The book tries random values of a; Virgo has no random
+;; numbers yet, so this tries every a below n, as exercise 1.27 asks.
+(define (fermat-holds? (a number) (n number) boolean)
+  (= (expmod a n n) a))
+
+(define (fermat-from? (a number) (n number) boolean)
+  (or (= a n)
+      (and (fermat-holds? a n) (fermat-from? (+ a 1) n))))
+
+(define (passes-fermat? (n number) boolean) (fermat-from? 1 n))
+
+(passes-fermat? 97)                   ;=> #t
+(passes-fermat? 91)                   ;=> #f
+
+;; Exercise 1.27: 561 is a Carmichael number. It passes the Fermat test for
+;; every a, yet it is 3 * 11 * 17.
+(passes-fermat? 561)                  ;=> #t
+(prime? 561)                          ;=> #f

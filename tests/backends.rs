@@ -1,5 +1,5 @@
-//! Runs every program in `tests/programs` through both back ends and checks
-//! that each produces the output the program declares.
+//! Runs every program in `tests/programs` and `examples` through both back
+//! ends and checks that each produces the output the program declares.
 //!
 //! The compiled half needs `rustc` on the PATH.
 
@@ -62,6 +62,8 @@ fn compile_and_run(name: &str, src: &str, dir: &Path) -> Behaviour {
 
     let build = Command::new("rustc")
         .args(["--edition", "2021", "-C", "debuginfo=0", "-D", "warnings"])
+        // File names such as `1.2.5-gcd` are not valid crate names.
+        .args(["--crate-name", "program"])
         .arg("-o")
         .arg(&binary_path)
         .arg(&source_path)
@@ -96,20 +98,40 @@ fn compile_and_run(name: &str, src: &str, dir: &Path) -> Behaviour {
     }
 }
 
+/// Every `.virgo` file under `tests/programs` and `examples`.
 fn programs() -> Vec<PathBuf> {
-    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs");
-    let mut paths: Vec<PathBuf> = fs::read_dir(dir)
-        .unwrap()
-        .map(|entry| entry.unwrap().path())
-        .filter(|path| path.extension().is_some_and(|ext| ext == "virgo"))
-        .collect();
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let mut paths = Vec::new();
+    collect(&root.join("tests/programs"), &mut paths);
+    collect(&root.join("examples"), &mut paths);
     paths.sort();
     assert!(!paths.is_empty(), "no test programs found");
     paths
 }
 
+fn collect(dir: &Path, paths: &mut Vec<PathBuf>) {
+    for entry in fs::read_dir(dir).unwrap() {
+        let path = entry.unwrap().path();
+        if path.is_dir() {
+            collect(&path, paths);
+        } else if path.extension().is_some_and(|ext| ext == "virgo") {
+            paths.push(path);
+        }
+    }
+}
+
+/// A name for a program that is unique across directories and safe to use
+/// as a file name: `examples/sicp/1.2.5-gcd.virgo` is `examples-sicp-1.2.5-gcd`.
 fn name_of(path: &Path) -> String {
-    path.file_stem().unwrap().to_string_lossy().into_owned()
+    let relative = path
+        .strip_prefix(env!("CARGO_MANIFEST_DIR"))
+        .unwrap()
+        .with_extension("");
+    let parts: Vec<_> = relative
+        .components()
+        .map(|part| part.as_os_str().to_string_lossy().into_owned())
+        .collect();
+    parts.join("-")
 }
 
 #[test]

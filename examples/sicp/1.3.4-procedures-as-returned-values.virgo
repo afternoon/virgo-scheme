@@ -1,0 +1,44 @@
+;; SICP 1.3.4: procedures as returned values.
+;;
+;; The numeric examples in this section (fixed points, Newton's method,
+;; average damping) need floating point and are not ported yet.
+
+(define (inc (n number) number) (+ n 1))
+(define (square (x number) number) (* x x))
+
+;; Exercise 1.42: composition.
+(define (compose (f (-> number number)) (g (-> number number)) (-> number number))
+  (lambda (x) (f (g x))))
+
+((compose square inc) 6)              ;=> 49
+((compose inc square) 6)              ;=> 37
+
+;; Exercise 1.41: apply a procedure twice.
+;;
+;; The book goes on to evaluate (((double (double double)) inc) 5). That
+;; applies `double` to itself, so `double` must work on functions of more
+;; than one type at once. Virgo has no generics yet, so only the first
+;; level is shown.
+(define (double (f (-> number number)) (-> number number))
+  (lambda (x) (f (f x))))
+
+((double inc) 5)                      ;=> 7
+((double (double inc)) 5)             ;=> 9
+((double square) 3)                   ;=> 81
+
+;; Exercise 1.43: apply a procedure n times.
+(define (repeated (f (-> number number)) (n number) (-> number number))
+  (if (= n 1)
+      f
+      (compose f (repeated f (- n 1)))))
+
+((repeated square 2) 5)               ;=> 625
+((repeated inc 100) 0)                ;=> 100
+
+;; A procedure that builds procedures from a number.
+(define (multiplier (k number) (-> number number))
+  (lambda (x) (* k x)))
+
+((multiplier 6) 7)                    ;=> 42
+((compose (multiplier 2) (multiplier 5)) 3)             ;=> 30
+((repeated (multiplier 2) 10) 1)      ;=> 1024

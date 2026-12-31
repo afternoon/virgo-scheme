@@ -1,0 +1,103 @@
+;; SICP 1.3.1: procedures as arguments.
+
+(define (inc (n number) number) (+ n 1))
+(define (identity (x number) number) x)
+(define (cube (x number) number) (* x (* x x)))
+(define (square (x number) number) (* x x))
+
+;; One pattern for every "add up term(a) for a from a to b".
+(define (sum (term (-> number number))
+             (a number)
+             (next (-> number number))
+             (b number)
+             number)
+  (if (> a b)
+      0
+      (+ (term a) (sum term (next a) next b))))
+
+(define (sum-cubes (a number) (b number) number) (sum cube a inc b))
+(define (sum-integers (a number) (b number) number) (sum identity a inc b))
+
+(sum-cubes 1 10)                      ;=> 3025
+(sum-integers 1 10)                   ;=> 55
+(sum-integers 1 100)                  ;=> 5050
+
+;; Exercise 1.30: the same sum as an iteration.
+(define (sum-iter (term (-> number number))
+                  (a number)
+                  (next (-> number number))
+                  (b number)
+                  (result number)
+                  number)
+  (if (> a b)
+      result
+      (sum-iter term (next a) next b (+ result (term a)))))
+
+(sum-iter cube 1 inc 10 0)            ;=> 3025
+(sum-iter identity 1 inc 100000 0)    ;=> 5000050000
+
+;; Exercise 1.31: products.
+(define (product (term (-> number number))
+                 (a number)
+                 (next (-> number number))
+                 (b number)
+                 number)
+  (if (> a b)
+      1
+      (* (term a) (product term (next a) next b))))
+
+(define (factorial (n number) number) (product identity 1 inc n))
+
+(factorial 5)                         ;=> 120
+(factorial 10)                        ;=> 3628800
+
+;; Exercise 1.32: sum and product are both accumulations.
+(define (accumulate (combiner (-> number number number))
+                    (null-value number)
+                    (term (-> number number))
+                    (a number)
+                    (next (-> number number))
+                    (b number)
+                    number)
+  (if (> a b)
+      null-value
+      (combiner (term a)
+                (accumulate combiner null-value term (next a) next b))))
+
+(accumulate + 0 cube 1 inc 10)        ;=> 3025
+(accumulate * 1 identity 1 inc 10)    ;=> 3628800
+
+;; Exercise 1.33: accumulate only the terms that pass a test.
+(define (filtered-accumulate (keep? (-> number boolean))
+                             (combiner (-> number number number))
+                             (null-value number)
+                             (term (-> number number))
+                             (a number)
+                             (next (-> number number))
+                             (b number)
+                             number)
+  (if (> a b)
+      null-value
+      (let ((rest (filtered-accumulate keep? combiner null-value term (next a) next b)))
+        (if (keep? a)
+            (combiner (term a) rest)
+            rest))))
+
+(define (find-divisor (n number) (test-divisor number) number)
+  (if (> (square test-divisor) n)
+      n
+      (if (= (remainder n test-divisor) 0)
+          test-divisor
+          (find-divisor n (+ test-divisor 1)))))
+
+(define (prime? (n number) boolean) (= n (find-divisor n 2)))
+
+(define (gcd (a number) (b number) number)
+  (if (= b 0) a (gcd b (remainder a b))))
+
+;; The sum of the squares of the primes from 2 to 10: 4 + 9 + 25 + 49.
+(filtered-accumulate prime? + 0 square 2 inc 10)                    ;=> 87
+
+;; The product of the integers below 10 that share no factor with 10:
+;; 1 * 3 * 7 * 9.
+(filtered-accumulate (lambda (i) (= (gcd i 10) 1)) * 1 identity 1 inc 9)   ;=> 189

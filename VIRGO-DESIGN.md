@@ -122,6 +122,8 @@ Lower tail calls in the emitter instead:
 
 ## Open questions
 
+Language questions of the form "Rust's way, Scheme's way, or another?" are tracked with numbers and options in [LANGUAGE-DECISIONS.md](LANGUAGE-DECISIONS.md), alongside the decisions made so far and draft principles. The list below is older and overlaps with it.
+
 - `call/cc`: discussed as something to drop (it forces a CPS transform and slower code). Not yet decided.
 - GC root strategy: shadow stack or conservative scanning.
 - REPL redefinition policy: shadow or reload.
@@ -153,7 +155,7 @@ Milestones 1 to 4 are implemented. `cargo test` runs everything; the back-end te
 | Rust emitter | `emit` | Typed IR to Rust source. Self tail calls become loops. |
 | Front door | `session`, `repl`, `main` | `virgo` (REPL), `virgo run FILE`, `virgo emit FILE`. |
 
-`tests/programs/*.virgo` is the shared suite: each program states its expected output and is run through both back ends.
+`tests/programs/*.virgo` is the shared suite: each program states its expected output and is run through both back ends. `examples/sicp/*.virgo` holds examples from SICP chapters 1.1 to 1.3, which are run the same way.
 
 ### The core language as built
 

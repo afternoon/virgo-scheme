@@ -1,0 +1,34 @@
+;; SICP 1.1.7: square roots by Newton's method.
+;;
+;; Reconsidered for Virgo: the book works in floating point, which Virgo
+;; does not have yet. This is the same idea on integers. Start with a guess
+;; that is too high, improve it by averaging the guess with x / guess, and
+;; stop when the guess no longer gets smaller. The result is the largest
+;; integer whose square is at most x.
+;;
+;; The book nests its helpers inside `sqrt`; here they are top-level.
+
+(define (average (a number) (b number) number)
+  (quotient (+ a b) 2))
+
+(define (improve (guess number) (x number) number)
+  (average guess (quotient x guess)))
+
+(define (sqrt-iter (guess number) (x number) number)
+  (let ((next (improve guess x)))
+    (if (>= next guess)
+        guess
+        (sqrt-iter next x))))
+
+(define (integer-sqrt (x number) number)
+  (if (< x 2) x (sqrt-iter x x)))
+
+(integer-sqrt 0)                      ;=> 0
+(integer-sqrt 1)                      ;=> 1
+(integer-sqrt 2)                      ;=> 1
+(integer-sqrt 16)                     ;=> 4
+(integer-sqrt 17)                     ;=> 4
+(integer-sqrt 99)                     ;=> 9
+(integer-sqrt 1000000)                ;=> 1000
+(integer-sqrt 2147395600)             ;=> 46340
+(integer-sqrt 2147395599)             ;=> 46339

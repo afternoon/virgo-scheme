@@ -1,0 +1,77 @@
+;; SICP 1.2.2: tree recursion.
+
+;; Each call makes two more, so the work grows exponentially.
+(define (fib (n number) number)
+  (if (< n 2)
+      n
+      (+ (fib (- n 1)) (fib (- n 2)))))
+
+(fib 0)                               ;=> 0
+(fib 1)                               ;=> 1
+(fib 10)                              ;=> 55
+(fib 20)                              ;=> 6765
+
+;; The same numbers by iteration, carrying two neighbours along.
+(define (fib-iter (a number) (b number) (count number) number)
+  (if (= count 0)
+      b
+      (fib-iter (+ a b) a (- count 1))))
+
+(define (fast-fib (n number) number) (fib-iter 1 0 n))
+
+(fast-fib 20)                         ;=> 6765
+(fast-fib 90)                         ;=> 2880067194370816120
+
+;; Counting change: the ways to make an amount from five kinds of coin.
+(define (first-denomination (kinds-of-coins number) number)
+  (if (= kinds-of-coins 1) 1
+      (if (= kinds-of-coins 2) 5
+          (if (= kinds-of-coins 3) 10
+              (if (= kinds-of-coins 4) 25
+                  50)))))
+
+(define (cc (amount number) (kinds-of-coins number) number)
+  (if (= amount 0)
+      1
+      (if (or (< amount 0) (= kinds-of-coins 0))
+          0
+          (+ (cc amount (- kinds-of-coins 1))
+             (cc (- amount (first-denomination kinds-of-coins))
+                 kinds-of-coins)))))
+
+(define (count-change (amount number) number) (cc amount 5))
+
+(count-change 11)                     ;=> 4
+(count-change 100)                    ;=> 292
+
+;; Exercise 1.11: f(n) = n below 3, else f(n-1) + 2f(n-2) + 3f(n-3).
+(define (f (n number) number)
+  (if (< n 3)
+      n
+      (+ (f (- n 1))
+         (+ (* 2 (f (- n 2)))
+            (* 3 (f (- n 3)))))))
+
+(define (f-iter (a number) (b number) (c number) (count number) number)
+  (if (= count 0)
+      c
+      (f-iter (+ a (+ (* 2 b) (* 3 c))) a b (- count 1))))
+
+(define (f-fast (n number) number) (f-iter 2 1 0 n))
+
+(f 2)                                 ;=> 2
+(f 10)                                ;=> 1892
+(f-fast 2)                            ;=> 2
+(f-fast 10)                           ;=> 1892
+
+;; Exercise 1.12: an entry of Pascal's triangle, rows and columns from 0.
+(define (pascal (row number) (col number) number)
+  (if (or (= col 0) (= col row))
+      1
+      (+ (pascal (- row 1) (- col 1))
+         (pascal (- row 1) col))))
+
+(pascal 0 0)                          ;=> 1
+(pascal 4 2)                          ;=> 6
+(pascal 5 2)                          ;=> 10
+(pascal 10 5)                         ;=> 252

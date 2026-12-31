@@ -1,0 +1,42 @@
+;; SICP 1.2.1: linear recursion and iteration.
+
+;; A recursive process: the multiplications wait until the recursion ends.
+(define (factorial (n number) number)
+  (if (= n 1)
+      1
+      (* n (factorial (- n 1)))))
+
+(factorial 1)                         ;=> 1
+(factorial 6)                         ;=> 720
+(factorial 10)                        ;=> 3628800
+(factorial 20)                        ;=> 2432902008176640000
+
+;; An iterative process: the state is carried in the arguments, and the
+;; self call is a tail call, so it runs in constant space.
+(define (fact-iter (product number) (counter number) (max-count number) number)
+  (if (> counter max-count)
+      product
+      (fact-iter (* counter product) (+ counter 1) max-count)))
+
+(define (factorial-iter (n number) number)
+  (fact-iter 1 1 n))
+
+(factorial-iter 6)                    ;=> 720
+(factorial-iter 20)                   ;=> 2432902008176640000
+
+;; Scheme would go on to compute 21! with a big integer. Virgo's numbers are
+;; 64-bit, so there it is an overflow error; see overflow in the shared tests.
+
+;; Exercise 1.9: two ways to add using only increment and decrement.
+(define (inc (n number) number) (+ n 1))
+(define (dec (n number) number) (- n 1))
+
+(define (plus-recursive (a number) (b number) number)
+  (if (= a 0) b (inc (plus-recursive (dec a) b))))
+
+(define (plus-iterative (a number) (b number) number)
+  (if (= a 0) b (plus-iterative (dec a) (inc b))))
+
+(plus-recursive 4 5)                  ;=> 9
+(plus-iterative 4 5)                  ;=> 9
+(plus-iterative 1000000 5)            ;=> 1000005
