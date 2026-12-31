@@ -1,4 +1,4 @@
-//! Errors from reading source text.
+//! Errors from every stage, each with the source position it refers to.
 
 use std::fmt;
 
@@ -50,6 +50,17 @@ impl ParseError {
         ParseError { kind, span }
     }
 
+    /// True when the text is not wrong, just unfinished: more input could
+    /// complete it. A REPL uses this to keep reading lines.
+    pub fn is_incomplete(&self) -> bool {
+        matches!(
+            self.kind,
+            ParseErrorKind::UnclosedList
+                | ParseErrorKind::UnterminatedString
+                | ParseErrorKind::UnterminatedBlockComment
+        )
+    }
+
     /// The error with its line and column, for showing to a person:
     /// `3:7: unexpected ')'`.
     pub fn render(&self, src: &str) -> String {
@@ -81,3 +92,76 @@ impl fmt::Display for ParseError {
 }
 
 impl std::error::Error for ParseError {}
+
+/// Well-formed s-expressions that are not a valid Virgo form.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SyntaxError {
+    pub message: String,
+    pub span: Span,
+}
+
+/// A failure while a program runs. The span is the expression being
+/// evaluated at the time.
+#[derive(Debug, Clone, PartialEq)]
+pub struct RuntimeError {
+    pub message: String,
+    pub span: Span,
+}
+
+/// Any error, from any stage.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Error {
+    Parse(ParseError),
+    Syntax(SyntaxError),
+    Runtime(RuntimeError),
+}
+
+impl Error {
+    pub fn span(&self) -> Span {
+        match self {
+            Error::Parse(e) => e.span,
+            Error::Syntax(e) => e.span,
+            Error::Runtime(e) => e.span,
+        }
+    }
+
+    /// The error with its line and column: `3:7: unexpected ')'`.
+    pub fn render(&self, src: &str) -> String {
+        format!("{}: {}", self.span().line_col(src), self)
+    }
+
+    /// See [`ParseError::is_incomplete`].
+    pub fn is_incomplete(&self) -> bool {
+        matches!(self, Error::Parse(e) if e.is_incomplete())
+    }
+}
+
+impl fmt::Display for Error {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Error::Parse(e) => e.fmt(f),
+            Error::Syntax(e) => f.write_str(&e.message),
+            Error::Runtime(e) => f.write_str(&e.message),
+        }
+    }
+}
+
+impl std::error::Error for Error {}
+
+impl From<ParseError> for Error {
+    fn from(e: ParseError) -> Self {
+        Error::Parse(e)
+    }
+}
+
+impl From<SyntaxError> for Error {
+    fn from(e: SyntaxError) -> Self {
+        Error::Syntax(e)
+    }
+}
+
+impl From<RuntimeError> for Error {
+    fn from(e: RuntimeError) -> Self {
+        Error::Runtime(e)
+    }
+}

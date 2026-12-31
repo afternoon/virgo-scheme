@@ -1,7 +1,18 @@
 //! Virgo: a statically typed Scheme-like language that compiles to Rust.
 //!
-//! This crate is the compiler library. So far it holds the first stage of the
-//! front end: the s-expression data model and the parser that produces it.
+//! This crate is the compiler library. So far it holds the parser, syntax
+//! analysis for a small core language, and an interpreter for that core.
+//!
+//! ```
+//! let mut session = virgo::Session::new();
+//! let output = session
+//!     .run("(define (add (x number) (y number) number) (+ x y))
+//!           (add 2 3)")
+//!     .unwrap();
+//! assert_eq!(output, ["5"]);
+//! ```
+//!
+//! The parser can also be used on its own:
 //!
 //! ```
 //! let forms = virgo::parse("(define (add (x number) (y number) number) (+ x y))").unwrap();
@@ -21,13 +32,22 @@
 //! assert_eq!(err.render(src), "2:3: '(' has no closing ')'");
 //! ```
 
+pub mod ast;
 pub mod error;
+pub mod interp;
 pub mod lexer;
 pub mod parser;
+pub mod prim;
+pub mod repl;
+pub mod session;
 pub mod sexpr;
 pub mod span;
+pub mod syntax;
+pub mod value;
 
-pub use error::{ParseError, ParseErrorKind};
+pub use error::{Error, ParseError, ParseErrorKind, RuntimeError, SyntaxError};
 pub use parser::{parse, parse_one};
+pub use session::{Outcome, Session};
 pub use sexpr::{Sexpr, SexprKind};
 pub use span::{LineCol, Span};
+pub use value::Value;
