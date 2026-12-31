@@ -1,0 +1,3 @@
+;; `let` initialisers are evaluated in order too.
+
+(let ((a (+ 9223372036854775807 1)) (b (quotient 1 0))) a)    ;!> integer overflow

@@ -1,0 +1,4 @@
+;; The one quotient that does not fit.
+
+(quotient -9223372036854775807 -1)    ;=> 9223372036854775807
+(quotient -9223372036854775808 -1)    ;!> integer overflow

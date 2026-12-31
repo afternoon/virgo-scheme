@@ -1,0 +1,37 @@
+;; Names that need care when turned into Rust identifiers.
+
+;; Two names that differ only in punctuation.
+(define (a-b number) 1)
+(define (a_b number) 2)
+(define (a*b number) 3)
+(+ (a-b) (+ (* 10 (a_b)) (* 100 (a*b))))          ;=> 321
+
+;; Rust keywords and common Rust names.
+(define (fn (loop number) (self number) number) (- loop self))
+(define (main number) 7)
+(define (i64 (type number) number) type)
+(fn 10 (main))                                    ;=> 3
+(i64 5)                                           ;=> 5
+(let ((move 1) (return 2) (mut 3)) (+ move (+ return mut)))   ;=> 6
+
+;; A function name that looks like a generated local name.
+(define (x-1 number) 100)
+(let ((x 1)) (+ x (x-1)))                         ;=> 101
+
+;; A local with the same name as its function.
+(define (same (same number) number) (+ same 1))
+(same 1)                                          ;=> 2
+
+;; Punctuation and letters outside ASCII.
+(define (zero? (n number) boolean) (= n 0))
+(define (<=> (a number) (b number) number) (if (< a b) -1 (if (= a b) 0 1)))
+(define (λ (número number) number) (* número 2))
+(zero? 0)                                         ;=> #t
+(<=> 3 2)                                         ;=> 1
+(λ 21)                                            ;=> 42
+(let ((a-b 5) (a_b 7)) (- a_b a-b))               ;=> 2
+
+;; Names that look like the generated helpers.
+(define (prim-add (t0 number) (t1 number) number) (- t0 t1))
+(define (virgo-error number) 9)
+(prim-add (virgo-error) 4)                        ;=> 5

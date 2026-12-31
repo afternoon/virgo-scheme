@@ -1,0 +1,70 @@
+;; Lambdas, closures and functions as values.
+
+((lambda (x) (* x x)) 7)              ;=> 49
+((lambda () 5))                       ;=> 5
+((lambda (a b) (- a b)) 10 4)         ;=> 6
+
+(define (adder (n number) (-> number number))
+  (lambda (x) (+ x n)))
+(define (twice (f (-> number number)) (x number) number)
+  (f (f x)))
+(define (compose (f (-> number number)) (g (-> number number)) (-> number number))
+  (lambda (x) (f (g x))))
+(define (inc (x number) number) (+ x 1))
+(define (double (x number) number) (* x 2))
+
+((adder 3) 4)                         ;=> 7
+(twice (adder 10) 1)                  ;=> 21
+(twice inc 5)                         ;=> 7
+((compose inc double) 5)              ;=> 11
+((compose double inc) 5)              ;=> 12
+
+;; One closure used several times, and passed on several times.
+(let ((add5 (adder 5)))
+  (+ (add5 1) (+ (add5 2) (twice add5 0))))       ;=> 23
+
+;; Two closures from the same function keep separate variables.
+(let ((add5 (adder 5)) (add7 (adder 7)))
+  (- (add7 0) (add5 0)))                          ;=> 2
+
+;; A closure captures the variable in scope where it was made.
+(define (make (x number) (-> number)) (lambda () x))
+(let ((x 1))
+  (let ((get (make 99)))
+    (let ((x 2))
+      (get))))                                    ;=> 99
+
+;; Closures that capture closures.
+(define (thrice (f (-> number number)) (-> number number))
+  (lambda (x) (f (f (f x)))))
+((thrice (thrice inc)) 0)                         ;=> 9
+((compose (thrice double) (adder 1)) 1)           ;=> 16
+
+;; A closure inside a closure, capturing from both levels.
+(define (curry-add3 (a number) (-> number (-> number number)))
+  (lambda (b) (lambda (c) (+ a (+ b c)))))
+(((curry-add3 1) 2) 3)                            ;=> 6
+
+;; Built-ins and functions are ordinary values.
+(define (apply2 (f (-> number number number)) (a number) (b number) number)
+  (f a b))
+(apply2 + 3 4)                                    ;=> 7
+(apply2 * 3 4)                                    ;=> 12
+(apply2 quotient 12 4)                            ;=> 3
+(apply2 (if (< 1 2) - +) 10 4)                    ;=> 6
+(let ((op remainder)) (op 17 5))                  ;=> 2
+
+;; A lambda whose parameter types come from how it is used.
+((lambda (f x) (f (f x))) (lambda (n) (* n 3)) 2) ;=> 18
+(let ((choose (lambda (p a b) (if p a b)))) (choose #f 1 2))   ;=> 2
+
+;; Functions as predicates.
+(define (count-if (p (-> number boolean)) (n number) number)
+  (if (= n 0) 0 (+ (if (p n) 1 0) (count-if p (- n 1)))))
+(count-if (lambda (k) (= 0 (remainder k 3))) 10)  ;=> 3
+
+;; Function values print without their contents.
+inc                                               ;=> #<procedure>
+(adder 1)                                         ;=> #<procedure>
++                                                 ;=> #<procedure>
+(lambda (x) (not x))                              ;=> #<procedure>

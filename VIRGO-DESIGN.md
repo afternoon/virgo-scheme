@@ -131,17 +131,89 @@ Lower tail calls in the emitter instead:
 - Generics: how type variables are introduced (implicit, as in `a` and `b` above, or declared). Needed before the type checker grows past the monomorphic core.
 - Traits and trait bounds. Not needed for milestones 1 to 6.
 - Annotated `lambda`: whether it may use `(name type)` parameters when inference needs help.
+- Top-level values. They are left out because their initialisation order is a design question: a function may be called before a value it uses has been set. Options: constants only, as in Rust; strict top-to-bottom order with a use-before-definition check; or lazy initialisation.
+- Numeric types. `number` is `i64` for now. Decide whether to have Rust's range of integer and float types, and what `number` then means.
+- Overflow. Currently a runtime error. The alternatives are wrapping, or Rust's rule of checking only in debug builds.
+- Arithmetic with other than two arguments, such as `(+ 1 2 3)` and `(- x)`.
+- Sequencing and effects: `begin`, bodies with several expressions, and output such as `display`.
+- Program entry point. Printing every top-level expression suits tests and scripts; a real program may want a `main` function.
 - Rust interop: how Virgo declares and calls Rust functions and types.
 - Proc-macro front door: whether to offer one at all, given it compiles one invocation at a time and makes cross-module checking awkward.
 
-## Suggested first milestones
+## Status
 
-These were not agreed in the discussion; they are a proposed order.
+Milestones 1 to 4 are implemented. `cargo test` runs everything; the back-end tests need `rustc` on the PATH.
 
-1. Parser and s-expression data model, with tests.
-2. Interpreter for a tiny untyped core (`define`, `lambda`, `if`, `let`, integers) to get a REPL working early.
-3. Type checker for that core; interpreter then runs typed IR.
-4. Rust emitter for the same core, including self-tail-call lowering. Shared test suite across both back ends.
+| Stage | Module | What it does |
+|---|---|---|
+| Parser | `lexer`, `parser`, `sexpr` | Text to s-expressions with source positions. |
+| Syntax analysis | `syntax`, `ast` | Recognises the core forms; rewrites `and` and `or` to `if`. |
+| Type checker | `check`, `types`, `ir` | Checks signatures, infers types inside bodies, resolves names, produces typed IR. |
+| Interpreter | `interp`, `value` | Runs typed IR. Keeps its own stack, so all tail calls are proper. |
+| Rust emitter | `emit` | Typed IR to Rust source. Self tail calls become loops. |
+| Front door | `session`, `repl`, `main` | `virgo` (REPL), `virgo run FILE`, `virgo emit FILE`. |
+
+`tests/programs/*.virgo` is the shared suite: each program states its expected output and is run through both back ends.
+
+### The core language as built
+
+- Top level: `(define (name (param type) ... ret) body)` and expressions.
+- Expressions: integers, `#t`, `#f`, variables, `if`, `let`, `lambda`, calls, `and`, `or`.
+- Types: `number`, `boolean`, `(-> param ... ret)`.
+- Built-ins: `+ - * quotient remainder = < > <= >= not`.
+
+### Choices made during implementation
+
+These were not discussed, so change them freely.
+
+Reader:
+
+- Integers are `i64`; floats are `f64`. No rationals, no radix prefixes.
+- `[ ] { }` are reserved and rejected, so they stay free for later syntax.
+- No dotted pairs and no `#( )` vectors.
+- `'`, `` ` ``, `,` and `,@` read as `(quote x)`, `(quasiquote x)`, `(unquote x)` and `(unquote-splicing x)`.
+- Comments: `;` to end of line, nested `#| |#`, and `#;` to drop the next expression.
+- Paren nesting is limited to 512 levels, and expression depth to 200.
+
+Language:
+
+- `number` means a 64-bit signed integer. Floats, strings and characters parse but are rejected as "not supported yet".
+- Arithmetic that overflows is a runtime error, as is division by zero. Both back ends give the same message.
+- Built-ins take a fixed number of arguments: `(+ 1 2 3)` is a type error.
+- `if` needs a boolean condition and both branches. There is no truthiness.
+- `and` and `or` take booleans only. Their last operand is in tail position.
+- A body is a single expression. There is no sequencing and no internal `define`.
+- `let` is Scheme's parallel `let`. There is no `let*`, `letrec` or named `let`.
+- `lambda` parameters take no annotations. Their types come from use, and a parameter whose type cannot be determined is an error.
+- No generalisation: a `let`-bound lambda has one type, not a polymorphic one.
+- All functions in a file are in scope throughout it, so mutual recursion and use before definition work.
+- Top-level values, `(define x 5)`, are rejected. See the open questions.
+- Keywords, including ones reserved for later (`match`, `cond`, `begin`, `set!` and others), cannot be used as names.
+- Arguments and `let` initialisers are evaluated left to right.
+
+Programs and tools:
+
+- A program prints the value of each top-level expression on its own line. Functions print as `#<procedure>`.
+- Source files use the extension `.virgo`.
+- In the REPL, a function may be redefined only with the same type. Existing callers then pick up the new definition.
+
+### Known limits
+
+- In emitted Rust, only self tail calls run in constant space. Tail calls between different functions, or through a closure, are ordinary Rust calls. The interpreter has no such limit. The enum state machine and trampoline described under "Tail calls" are not built yet.
+- Emitted Rust uses the native stack, so very deep recursion that is not a tail call overflows it. The interpreter reports a "stack overflow" error instead.
+- Emitted Rust is not pretty-printed. Pipe it through `rustfmt` to read it.
+- Function values are `Rc<dyn Fn>` and every use clones the `Rc`. This is the placeholder for the GC.
+
+## Milestones
+
+The order was proposed, not agreed.
+
+1. Done. Parser and s-expression data model.
+2. Done. Interpreter for a tiny core, and a REPL.
+3. Done. Type checker; the interpreter runs typed IR.
+4. Done. Rust emitter with self-tail-call lowering; shared test suite across both back ends.
 5. Enums and `match`, including the exhaustiveness check.
 6. GC and heap-allocated values (closures, lists).
 7. Macro expander.
+
+Candidates to slot in before or alongside 5: general tail calls in the emitter, and top-level values.

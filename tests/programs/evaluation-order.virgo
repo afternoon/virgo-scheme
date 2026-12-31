@@ -1,0 +1,4 @@
+;; Arguments are evaluated left to right, so the first error wins.
+
+(define (pick (a number) (b number) number) a)
+(pick (quotient 1 0) (+ 9223372036854775807 1))   ;!> division by zero
