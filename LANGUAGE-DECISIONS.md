@@ -19,6 +19,7 @@ Drafts only. Each is inferred from decisions already made, and none has been agr
 | P3 | A simpler language is worth more than control over memory. | D5 |
 | P4 | Everything is known at compile time. No feature may need the compiler while the program runs. | D6 |
 | P5 | Scheme's way of programming must keep working. Recursion is the loop. | D7 |
+| P6 | Conventions become rules. Where Scheme relies on a naming convention, Virgo's compiler checks it. | D11, D12 |
 
 ## Decided
 
@@ -34,6 +35,8 @@ Drafts only. Each is inferred from decisions already made, and none has been agr
 | D8 | Rust-style enums: closed sum types whose variants carry data. | Rust |
 | D9 | `match` is exhaustive. | Rust |
 | D10 | Traits and generics, in a type system similar to Rust's. Details are open: Q14, Q15. | Rust |
+| D11 | A function that mutates its parameters must have a name ending in `!`. The compiler enforces it. Part of Q1; the details are listed there. | Scheme's convention, enforced |
+| D12 | A function whose name ends in `?` must return `boolean`. The compiler enforces it. Built. | Scheme's convention, enforced |
 
 ## Open questions
 
@@ -41,10 +44,25 @@ Drafts only. Each is inferred from decisions already made, and none has been agr
 
 ### Q1. Mutation
 
-- **Rust:** immutable by default; `mut` marks what can change.
-- **Scheme:** `set!` on any variable, `set-car!` on any pair.
-- **Other:** no assignment; mutable state only through explicit reference cells, as in ML.
-- **Now:** none. **Needed for:** SICP chapter 3. Not mentioned in the design brief.
+Partly decided. The direction is Rust's: immutable by default, with an explicit mark where mutation happens. D11 adds that a function which mutates its parameters must be named with `!`.
+
+Rust's model is a marker plus ownership rules. Virgo has a GC and shared references (D5), so it can keep the marker but not the guarantee that an unmarked value never changes. Mutability therefore belongs to a place, a variable or a field, not to whoever holds a reference.
+
+Still open, how a mutable place is written:
+
+- **A. `mut` keyword in the binding:** `(let ((mut count 0)) ...)`, `(mut n number)` for a parameter, and the same prefix on enum fields. Closest to Rust; a binding is no longer always a pair.
+- **B. `mut` in the type slot:** `(n (mut number))`. Fits the `(name type)` shape; `let` has no type slot, so it needs another answer.
+- **C. Explicit cells:** `(box 0)`, `unbox`, `set-box!`, with type `(box number)`. No language feature; noisy to read.
+
+Still open, what D11 means exactly:
+
+- What counts as mutating a parameter. Reassigning a parameter that holds a number changes nothing the caller can see. The rule presumably means a change the caller can observe through an argument.
+- Whether calling a `!` function on a parameter counts, so that the mark spreads to callers.
+- Whether a name ending in `!` must mutate, or merely may.
+- Closures that mutate a captured variable have no name to mark. `make-counter` is the example.
+- A function-typed parameter that is given a `!` function.
+
+- **Now:** no mutation at all. **Needed for:** SICP chapter 3. Forces Q7 (sequencing) and Q26 (what `set!` returns).
 
 ### Q2. Numeric types
 

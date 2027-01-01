@@ -70,6 +70,7 @@ impl Checker {
             in_this_group.push(name);
 
             let ty = signature(def)?;
+            predicate_returns_boolean(def, &ty)?;
             if let Some(existing) = self.globals.get(name) {
                 if *existing != ty {
                     return err(
@@ -99,6 +100,25 @@ impl Checker {
         self.globals = globals;
         Ok(checked)
     }
+}
+
+/// A name ending in `?` promises a yes-or-no answer, so such a function must
+/// return a boolean. The reverse is not required: `not` and `<` return
+/// booleans without the mark.
+fn predicate_returns_boolean(def: &ast::FnDef, ty: &Type) -> Result<()> {
+    let Type::Fn { ret, .. } = ty else {
+        unreachable!("a definition's type is a function type")
+    };
+    if def.name.name.ends_with('?') && **ret != Type::Boolean {
+        return err(
+            def.ret.span,
+            format!(
+                "`{}` ends in `?`, so it must return boolean, not {ret}",
+                def.name.name
+            ),
+        );
+    }
+    Ok(())
 }
 
 /// The type a definition declares.
@@ -864,6 +884,33 @@ mod tests {
             error("(define (f (x boolean) number) (f 1))"),
             "expected boolean, found number at `1`"
         );
+    }
+
+    #[test]
+    fn a_name_ending_in_a_question_mark_must_return_boolean() {
+        check("(define (zero? (n number) boolean) (= n 0))").unwrap();
+        check("(define (ready? boolean) #t)").unwrap();
+        assert_eq!(
+            error("(define (zero? (n number) number) n)"),
+            "`zero?` ends in `?`, so it must return boolean, not number at `number`"
+        );
+        assert_eq!(
+            error("(define (tester? (-> number boolean)) (lambda (n) (= n 0)))"),
+            "`tester?` ends in `?`, so it must return boolean, \
+             not (-> number boolean) at `(-> number boolean)`"
+        );
+        // The rule is reported before the body is looked at.
+        assert_eq!(
+            error("(define (odd? (n number) number) (+ n #t))"),
+            "`odd?` ends in `?`, so it must return boolean, not number at `number`"
+        );
+    }
+
+    #[test]
+    fn a_boolean_function_does_not_need_a_question_mark() {
+        check("(define (is-zero (n number) boolean) (= n 0))").unwrap();
+        // A question mark elsewhere in the name means nothing.
+        check("(define (what?-count (n number) number) n)").unwrap();
     }
 
     #[test]
