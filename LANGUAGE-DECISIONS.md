@@ -18,7 +18,7 @@ Drafts only. Each is inferred from decisions already made, and none has been agr
 | P2 | Guarantees come from Rust. What the compiler can check, it checks, as Rust would. | D2, D8, D9, D10, D13 |
 | P3 | A simpler language is worth more than control over memory. | D5 |
 | P4 | Everything is known at compile time. No feature may need the compiler while the program runs. | D6 |
-| P5 | Scheme's way of programming must keep working. Recursion is the loop. | D7 |
+| P5 | Scheme's way of programming must keep working. Recursion is the loop. | D7, D14 |
 | P6 | Conventions become rules. Where Scheme relies on a naming convention, Virgo's compiler checks it. | D11, D12 |
 
 ## Decided
@@ -38,6 +38,7 @@ Drafts only. Each is inferred from decisions already made, and none has been agr
 | D11 | A function that mutates its parameters must have a name ending in `!`. The compiler enforces it. Part of Q1; the details are listed there. | Scheme's convention, enforced |
 | D12 | A function whose name ends in `?` must return `boolean`. The compiler enforces it. Built. | Scheme's convention, enforced |
 | D13 | Immutable by default. A mutable place is marked with a `mut` keyword in its binding, as in `(let ((mut count 0)) ...)`. From Q1, option A. | Rust |
+| D14 | A body is a sequence of expressions; the value of the last one is the value of the body. From Q7. Not built yet. | Scheme |
 
 ## Open questions
 
@@ -72,7 +73,7 @@ Still open, what D11 means exactly:
 - Closures that mutate a captured variable have no name to mark. `make-counter` is the example.
 - A function-typed parameter that is given a `!` function.
 
-- **Now:** no mutation at all. **Needed for:** SICP chapter 3. **Blocked on:** Q7 (the example needs two expressions in a body) and Q26 (what `set!` returns).
+- **Now:** no mutation at all. **Needed for:** SICP chapter 3. **Blocked on:** Q26 (what `set!` returns). Sequencing is settled by D14.
 
 ### Q2. Numeric types
 
@@ -110,10 +111,14 @@ Still open, what D11 means exactly:
 
 ### Q7. Sequencing
 
-- **Rust:** a block is statements followed by a final expression.
-- **Scheme:** `begin`, and bodies that hold several expressions.
-- **Other:** a single expression only, with `let` to order steps.
-- **Now:** a single expression. Tied to Q26.
+Decided: see D14. A body holds several expressions, as in Scheme.
+
+Details not yet confirmed:
+
+- Which forms have a body: `define`, `lambda` and `let`, as in Scheme.
+- Whether there is also a `begin` form, for places that take one expression, such as a branch of `if`.
+- The earlier expressions are run for their effects, so their values are dropped. Whether dropping a value other than unit is allowed silently, as in Scheme, or flagged, as Rust does for some types. Tied to Q26.
+- The last expression of a body is in tail position.
 
 ### Q8. Local definitions
 
