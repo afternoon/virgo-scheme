@@ -15,7 +15,7 @@ Drafts only. Each is inferred from decisions already made, and none has been agr
 | # | Principle (draft) | Inferred from |
 |---|---|---|
 | P1 | Code reads as Scheme. Syntax follows Scheme's shapes and naming, with no borrowed notation. | D1, D3, D4 |
-| P2 | Guarantees come from Rust. What the compiler can check, it checks, as Rust would. | D2, D8, D9, D10 |
+| P2 | Guarantees come from Rust. What the compiler can check, it checks, as Rust would. | D2, D8, D9, D10, D13 |
 | P3 | A simpler language is worth more than control over memory. | D5 |
 | P4 | Everything is known at compile time. No feature may need the compiler while the program runs. | D6 |
 | P5 | Scheme's way of programming must keep working. Recursion is the loop. | D7 |
@@ -37,6 +37,7 @@ Drafts only. Each is inferred from decisions already made, and none has been agr
 | D10 | Traits and generics, in a type system similar to Rust's. Details are open: Q14, Q15. | Rust |
 | D11 | A function that mutates its parameters must have a name ending in `!`. The compiler enforces it. Part of Q1; the details are listed there. | Scheme's convention, enforced |
 | D12 | A function whose name ends in `?` must return `boolean`. The compiler enforces it. Built. | Scheme's convention, enforced |
+| D13 | Immutable by default. A mutable place is marked with a `mut` keyword in its binding, as in `(let ((mut count 0)) ...)`. From Q1, option A. | Rust |
 
 ## Open questions
 
@@ -44,25 +45,34 @@ Drafts only. Each is inferred from decisions already made, and none has been agr
 
 ### Q1. Mutation
 
-Partly decided. The direction is Rust's: immutable by default, with an explicit mark where mutation happens. D11 adds that a function which mutates its parameters must be named with `!`.
+Mostly decided: see D13 (immutable by default, `mut` in the binding) and D11 (`!` on functions that mutate their parameters). The options not chosen were `mut` in the type slot and explicit cells.
 
-Rust's model is a marker plus ownership rules. Virgo has a GC and shared references (D5), so it can keep the marker but not the guarantee that an unmarked value never changes. Mutability therefore belongs to a place, a variable or a field, not to whoever holds a reference.
+Rust's model is a marker plus ownership rules. Virgo has a GC and shared references (D5), so it keeps the marker but not the guarantee that an unmarked value never changes. Mutability belongs to a place, a variable or a field, not to whoever holds a reference.
 
-Still open, how a mutable place is written:
+Proposed details of D13, not yet confirmed:
 
-- **A. `mut` keyword in the binding:** `(let ((mut count 0)) ...)`, `(mut n number)` for a parameter, and the same prefix on enum fields. Closest to Rust; a binding is no longer always a pair.
-- **B. `mut` in the type slot:** `(n (mut number))`. Fits the `(name type)` shape; `let` has no type slot, so it needs another answer.
-- **C. Explicit cells:** `(box 0)`, `unbox`, `set-box!`, with type `(box number)`. No language feature; noisy to read.
+```scheme
+(define (make-counter (-> number))
+  (let ((mut count 0))
+    (lambda ()
+      (set! count (+ count 1))
+      count)))
+```
+
+- `(mut name value)` in `let`, `(mut name type)` for a parameter, and the same prefix on enum fields once enums exist.
+- `set!` assigns. Using it on a place not marked `mut` is a compile error.
+- A `mut` parameter is a local variable, as in Rust: assigning to it does not affect the caller.
+- A `mut` variable captured by a closure is shared with it, as in Scheme, so the counter above works. Rust would copy or move it instead.
 
 Still open, what D11 means exactly:
 
-- What counts as mutating a parameter. Reassigning a parameter that holds a number changes nothing the caller can see. The rule presumably means a change the caller can observe through an argument.
+- What counts as mutating a parameter. Given the point above about `mut` parameters, the rule presumably means a change the caller can observe through an argument, such as assigning to a field of a value passed in.
 - Whether calling a `!` function on a parameter counts, so that the mark spreads to callers.
 - Whether a name ending in `!` must mutate, or merely may.
 - Closures that mutate a captured variable have no name to mark. `make-counter` is the example.
 - A function-typed parameter that is given a `!` function.
 
-- **Now:** no mutation at all. **Needed for:** SICP chapter 3. Forces Q7 (sequencing) and Q26 (what `set!` returns).
+- **Now:** no mutation at all. **Needed for:** SICP chapter 3. **Blocked on:** Q7 (the example needs two expressions in a body) and Q26 (what `set!` returns).
 
 ### Q2. Numeric types
 
